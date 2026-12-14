@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fairy Quest: aprende inglés hablando</title>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#141428;--panel:#1f1f3d;--ink:#f4f1de;--acc:#ffd166;--ok:#06d6a0;--bad:#ef476f;--mut:#9a9acb}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:11px/1.8 'Press Start 2P',monospace;display:flex;justify-content:center;padding:12px}
+#g{width:100%;max-width:720px}
+canvas{image-rendering:pixelated}
+.top{display:flex;justify-content:space-between;align-items:flex-end;gap:8px;margin-bottom:8px}
+.mon-h{flex:1;max-width:300px}
+.bar{height:14px;background:#000;border:3px solid var(--ink);margin-top:4px}
+.bar i{display:block;height:100%;width:100%;background:var(--bad);transition:width .4s steps(8)}
+.stage{height:230px;background:linear-gradient(#1b1464 0,#5b3a8c 68%,#2d6a4f 68%);border:4px solid var(--ink);display:flex;align-items:flex-end;justify-content:space-between;padding:0 28px 26px;overflow:hidden}
+.stage.shake{animation:sh .4s steps(4)}
+#fai{margin-bottom:70px;animation:fl 1s steps(2) infinite}
+#mon{animation:bob 1.2s steps(2) infinite}
+#mon.hit{animation:sh .4s steps(4);filter:brightness(3)}
+@keyframes fl{50%{transform:translateY(-10px)}}
+@keyframes bob{50%{transform:translateY(-5px)}}
+@keyframes sh{25%{transform:translateX(-10px)}75%{transform:translateX(10px)}}
+.box{border:4px solid var(--ink);background:var(--panel);padding:12px;margin-top:10px;min-height:92px}
+#panel{margin-top:10px;text-align:center}
+.ph{font-size:16px;color:var(--acc);margin:8px 0 2px;line-height:1.6}
+.es{color:var(--mut);margin-bottom:10px}
+button{font:inherit;background:var(--acc);color:#222;border:4px solid #000;padding:10px 12px;cursor:pointer;margin:4px}
+button:hover{background:#fff}
+button:focus-visible,input:focus-visible{outline:3px solid var(--ok);outline-offset:2px}
+button:disabled{opacity:.5;cursor:default}
+input{font:inherit;padding:10px;border:4px solid #000;width:55%;max-width:260px}
+.typ{margin-top:6px}
+.menu button{display:block;width:260px;max-width:100%;margin:10px auto}
+.menu input{display:block;margin:10px auto;width:260px;max-width:100%}
+.sm{color:var(--mut);font-size:9px;margin-top:10px}
+#splash{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;background:linear-gradient(#0d0a2e,#2b1b5e 62%,#1b4332 62%);color:var(--ink);font:inherit;border:0;cursor:pointer;padding:20px;text-align:center}
+#splash .t1{font-size:clamp(18px,6vw,32px);color:var(--acc);text-shadow:4px 4px #000;line-height:1.5}
+#splash .t2{color:var(--mut)}
+#splash .t3{animation:bl 1s steps(2) infinite}
+#sp{animation:fl 1s steps(2) infinite}
+@keyframes bl{50%{opacity:0}}
+@media (prefers-reduced-motion:reduce){#fai,#mon,#sp,#splash .t3{animation:none}}
+</style>
+</head>
+<body>
+<button id="splash" onclick="enter()" aria-label="Comenzar el juego">
+  <canvas id="sp"></canvas>
+  <span class="t1">FAIRY QUEST</span>
+  <span class="t2">Aprende inglés peleando</span>
+  <span class="t3">▶ Toca para comenzar</span>
+</button>
+<div id="g" hidden>
+  <div class="top">
+    <div><div id="hp">❤️❤️❤️</div><div id="pt">⭐ 0</div></div>
+    <div class="mon-h"><div id="mn">Fairy Quest</div><div class="bar"><i id="bar"></i></div></div>
+  </div>
+  <div class="stage" id="stage"><canvas id="fai"></canvas><canvas id="mon"></canvas></div>
+  <div class="box" id="box"></div>
+  <div id="panel"></div>
+  <div class="sm" id="foot">Usa Chrome o Edge con el micrófono permitido.</div>
+</div>
+<script>
+// ---------- Sprites (12 columnas, cada letra es un color) ----------
+const SL=["............","...oooooo...","..oaaaaaao..",".oabaaaaaao.",".oabaaaaaao.","oaaakaakaaao","oaaaaaaaaaao","oaaaaooaaaao",".oooooooooo."];
+const SK=["...aaaaaa...","..aaaaaaaa..",".aakkaakkaa.",".aakkaakkaa.",".aaaaaaaaaa.","..aakakaka..","....aaaa....","..aaaaaaaa..","..akakakak..","..aaaaaaaa..","...a....a...","..aa....aa.."];
+const DR=["r..........r","rr.aaaaaa.rr",".raaaaaaaar.",".aawkaawkaa.",".aaaaaaaaaa.","aaaaaaaaaaaa","aabbbbbbbbaa",".abbbbbbbba.",".aabbbbbbaa.","..aa....aa.."];
+const FA=["....yyyy....","...yyyyyy...","...yssssy...","c..ykssky..c","cc..ssss..cc","ccc.pppp.ccc","cc.pppppp.cc","c.pppppppp.c","...pppppp...","....s..s...."];
+const PAL={
+  slime:{o:'#1b4332',a:'#52b788',b:'#b7e4c7',k:'#111'},
+  skel:{k:'#111',a:'#e9ecef'},
+  drag:{a:'#2d6a4f',b:'#ffd166',r:'#ef476f',w:'#fff',k:'#111'},
+  fairy:{y:'#ffd166',s:'#ffd7ba',k:'#111',c:'#8ecae6',p:'#ff7ab8'}
+};
+
+// =====================================================================
+//  CONTENIDO DEL JUEGO: para agregar niveles y enemigos edita solo aquí.
+//  1) Sprite nuevo: agrégalo a SPRITES (cuadrícula de texto; cada letra = un color de la paleta).
+//  2) Enemigo nuevo: copia un bloque dentro de "monsters" y cambia sus datos.
+//  3) Nivel nuevo: copia un bloque de LEVELS (nombre, colores del escenario y enemigos).
+//  El nombre (n) de cada enemigo debe ser único: con él se guarda el progreso.
+// =====================================================================
+const SPRITES={slime:SL,skel:SK,dragon:DR};
+const LEVELS=[
+ {name:'Bosque',sky:['#1b1464','#5b3a8c'],ground:'#2d6a4f',monsters:[
+  {n:'Slime',sprite:'slime',pal:PAL.slime,sc:10,voice:[1.2,0.9],polly:'Kevin',phrases:[
+   {en:'Hello!',es:'¡Hola!',t:'La h se aspira suave, como una j muy ligera; no se calla.'},
+   {en:'Thank you!',es:'¡Gracias!',t:'La th va con la lengua entre los dientes; no digas «sank».'},
+   {en:'Help me, please.',es:'Ayúdame, por favor.',t:'help lleva h aspirada; please lleva i larga y termina en z.'}]},
+  {n:'Esqueleto',sprite:'skel',pal:PAL.skel,sc:10,voice:[0.6,0.9],polly:'Matthew',phrases:[
+   {en:'I have a sword.',es:'Tengo una espada.',t:'En sword la w no suena («sord»). En have, la v se hace con los dientes sobre el labio; no es b.'},
+   {en:'This is my shield.',es:'Este es mi escudo.',t:'sh suena como pedir silencio («shhh») y shield lleva i larga.'},
+   {en:'I attack!',es:'¡Ataco!',t:'El acento va en la segunda sílaba: a-TACK.'}]},
+  {n:'Dragón',sprite:'dragon',pal:PAL.drag,sc:12,voice:[0.3,0.85],polly:'Stephen',phrases:[
+   {en:'Where is the key?',es:'¿Dónde está la llave?',t:'key suena «kii», con i larga. En the, la lengua va entre los dientes.'},
+   {en:'Open the door.',es:'Abre la puerta.',t:'open empieza con una o que termina en u («oupen»). door es «dor» alargada, sin r fuerte.'},
+   {en:'I throw fire.',es:'Lanzo fuego.',t:'En throw la lengua va entre los dientes y se sopla; no es t ni f.'},
+   {en:'I am strong.',es:'Soy fuerte.',t:'En strong no hay una e al inicio: no digas «estrong».'}]}
+ ]},
+ {name:'Cripta de hielo',sky:['#0b1d3a','#2a6f97'],ground:'#a9d6e5',monsters:[
+  {n:'Slime de hielo',sprite:'slime',pal:{o:'#023e8a',a:'#90e0ef',b:'#caf0f8',k:'#111'},sc:10,voice:[1.3,0.95],polly:'Kimberly',phrases:[
+   {en:'I am cold.',es:'Tengo frío.',t:'cold suena «kóuld», con o larga y una d final clara.'},
+   {en:'I like water.',es:'Me gusta el agua.',t:'like lleva i larga («laik»). En water la t suena suave, casi como d.'},
+   {en:'Where are you?',es:'¿Dónde estás?',t:'where empieza con un sonido rápido de u («uer»); are suena «ar».'}]},
+  {n:'Caballero',sprite:'skel',pal:{k:'#111',a:'#e5989b'},sc:10,voice:[0.5,0.85],polly:'Gregory',phrases:[
+   {en:'I need help.',es:'Necesito ayuda.',t:'need lleva i larga («niid») y help lleva h aspirada.'},
+   {en:'Go to the door.',es:'Ve hacia la puerta.',t:'go suena «gou», con o que termina en u. to es muy corta y sin fuerza.'},
+   {en:'I am very happy.',es:'Estoy muy feliz.',t:'very empieza con v (dientes sobre el labio), no con b. En happy, la h se aspira.'}]}
+ ]}
+];
+const M=LEVELS.flatMap((L,lv)=>L.monsters.map(m=>({n:m.n,s:SPRITES[m.sprite],p:m.pal,sc:m.sc||10,pi:m.voice[0],r:m.voice[1],ph:m.phrases,v:m.polly,lv,L})));
+
+// ---------- Utilidades ----------
+const $=id=>document.getElementById(id);
+const esc=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let mi=0,pi=0,hp=3,pts=0,att=0,mhp=0,tot=1,fails=[],cur=null,Q=null;
+
+// ---------- Guardado: hoy localStorage; con AWS solo cambian load y save ----------
+const Store={
+  k:'fairyquest.v1',
+  load(){try{return JSON.parse(localStorage.getItem(this.k))}catch(e){return null}},
+  save(d){try{localStorage.setItem(this.k,JSON.stringify(d))}catch(e){}}
+};
+const uid=()=>(window.crypto&&crypto.randomUUID)?crypto.randomUUID():'p'+Date.now()+Math.random().toString(16).slice(2);
+const blank=id=>({id,best:0,total:0,beaten:[],stats:{}});
+let D=Object.assign(blank(uid()),Store.load());
+function add(n){pts+=n;D.total+=n;Store.save(D)}
+function stat(ok){const s=D.stats[cur.en]||(D.stats[cur.en]={ok:0,bad:0,last:0});ok?s.ok++:s.bad++;s.last=Date.now();Store.save(D)}
+// URL de la API de AWS (sin / al final). Vacía = el juego funciona solo en local.
+const API_URL='https://bflnukqwlj.execute-api.us-east-2.amazonaws.com';
+const FAIRY_VOICE='Ivy';  // voz de Polly del hada (pruébalas en la consola de Polly)
+async function api(path,opt){if(!API_URL)return null;try{const x=await fetch(API_URL+path,Object.assign({headers:{'Content-Type':'application/json'}},opt));return x.ok?await x.json():null}catch(e){return null}}
+const sendScore=()=>api('/score',{method:'POST',body:JSON.stringify({id:D.id,name:D.name||'',score:pts})});
+function fin(){D.best=Math.max(D.best,pts);Store.save(D);if(pts>0)sendScore()}
+
+function draw(id,g,p,sc){
+  const c=$(id),w=g[0].length,h=g.length;c.width=w*sc;c.height=h*sc;
+  const x=c.getContext('2d');
+  g.forEach((row,y)=>[...row].forEach((ch,i)=>{if(p[ch]){x.fillStyle=p[ch];x.fillRect(i*sc,y*sc,sc,sc)}}));
+}
+function browserSay(t,pitch=1,rate=1){
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(t);u.lang='en-US';u.pitch=pitch;u.rate=rate;
+  const v=speechSynthesis.getVoices().find(v=>v.lang.startsWith('en'));if(v)u.voice=v;
+  speechSynthesis.speak(u);
+}
+// Voz: Amazon Polly (vía la API) si API_URL está puesta; si falla, la voz del navegador.
+const AC={};let curAudio=null,sayId=0;
+async function say(t,pitch=1,rate=1,v=FAIRY_VOICE){
+  const my=++sayId;speechSynthesis.cancel();if(curAudio)curAudio.pause();
+  if(API_URL&&v){
+    const slow=rate<0.8,k=v+'|'+slow+'|'+t;
+    try{
+      if(!AC[k]){const d=await api('/speak',{method:'POST',body:JSON.stringify({text:t,voice:v,slow})});if(!d||!d.audio)throw 0;AC[k]=d.audio}
+      if(my!==sayId)return;
+      curAudio=new Audio('data:audio/mpeg;base64,'+AC[k]);await curAudio.play();return;
+    }catch(e){if(my!==sayId)return}
+  }
+  browserSay(t,pitch,rate);
+}
+const fairy=m=>{$('box').innerHTML='🧚 '+m};
+function scene(L){$('stage').style.background='linear-gradient('+L.sky[0]+' 0,'+L.sky[1]+' 68%,'+L.ground+' 68%)'}
+function ui(){
+  $('hp').textContent='❤️'.repeat(Math.max(hp,0))+'🖤'.repeat(3-Math.max(hp,0));
+  $('pt').textContent='⭐ '+pts;
+  $('bar').style.width=(mhp/tot*100)+'%';
+}
+
+// ---------- Evaluación del habla ----------
+const nw=s=>s.toLowerCase().replace(/[^a-z\s]/g,'').split(/\s+/).filter(Boolean);
+function lev(a,b){const d=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){let p=d[0];d[0]=i;for(let j=1;j<=b.length;j++){const t=d[j];d[j]=Math.min(d[j]+1,d[j-1]+1,p+(a[i-1]==b[j-1]?0:1));p=t}}return d[b.length]}
+function score(target,heard){
+  const T=nw(target),H=nw(heard);
+  const miss=T.filter(w=>!H.some(h=>h==w||(w.length>4&&lev(w,h)<=1)));
+  return{ok:(T.length-miss.length)/T.length>=0.66,miss};
+}
+
+// ---------- Flujo del juego ----------
+let nameCb;
+const nm=()=>esc(D.name||'aventurero');
+const hasSave=()=>!!D.name||D.total>0||D.beaten.length>0;
+function intro(){
+  draw('fai',FA,PAL.fairy,8);draw('mon',M[0].s,M[0].p,M[0].sc);scene(M[0].L);
+  pts=0;hp=3;mhp=tot=1;$('mn').textContent='Fairy Quest';ui();
+  const h=hasSave(),all=M.flatMap(m=>m.ph),dom=all.filter(p=>(D.stats[p.en]||{ok:0}).ok>=2).length;
+  fairy(D.name?'¡Hola de nuevo, <b>'+nm()+'</b>! Guardé tu aventura.':'¡Bienvenido! Soy tu hada y te enseñaré inglés peleando contra monstruos.');
+  $('panel').innerHTML='<div class="menu"><div class="ph">FAIRY QUEST</div>'
+   +(h?'<div class="es">'+(D.name?nm()+' · ':'')+'⭐ '+D.total+' · Mejor: '+D.best+'<br>Monstruos: '+D.beaten.length+'/'+M.length+' · Frases dominadas: '+dom+'/'+all.length+'</div>':'<div class="es">Aprende inglés peleando</div>')
+   +'<button onclick="go()"'+(h?'':' disabled')+'>▶ Continuar</button>'
+   +'<button onclick="newGame()">✦ Nueva partida</button>'
+   +'<button onclick="showRanking()">🏆 Ranking</button>'
+   +(D.name?'<button onclick="askName(intro)">✎ Cambiar nombre</button>':'')+'</div>';
+  if(!SR)$('foot').textContent='Tu navegador no reconoce voz: puedes escribir las frases. Para hablar usa Chrome o Edge.';
+}
+async function showRanking(){
+  fairy('Buscando a los mejores aventureros…');
+  $('panel').innerHTML='<div class="menu"><div class="ph">RANKING</div><div id="rk" class="es">…</div><button onclick="intro()">◀ Volver</button></div>';
+  const d=await api('/ranking');
+  $('rk').innerHTML=d&&d.top?(d.top.length?d.top.map((x,i)=>(i+1)+'. '+esc(String(x.name))+' · ⭐ '+Number(x.score)).join('<br>'):'Aún no hay puntajes. ¡Sé el primero!'):(API_URL?'No pude conectar con el ranking. Intenta de nuevo.':'El ranking en línea aún no está conectado.');
+}
+function go(){
+  if(!D.name)return askName(go);
+  say('Welcome back, '+D.name+'!',1.4,1);
+  start(Math.max(M.findIndex(m=>!D.beaten.includes(m.n)),0));
+}
+function newGame(ok){
+  if(hasSave()&&ok!==1){
+    fairy('Ya tienes una partida'+(D.name?' de <b>'+nm()+'</b>':'')+'. Si empiezas una nueva, se borra todo. ¿Seguro?');
+    $('panel').innerHTML='<div class="menu"><button onclick="newGame(1)">Sí, empezar de nuevo</button><button onclick="intro()">No, volver</button></div>';
+    return;
+  }
+  D=blank(D.id);Store.save(D);askName(()=>start(0));
+}
+function askName(cb){
+  nameCb=cb;
+  fairy('¿Cómo te llamas, aventurero? Usaré tu nombre durante el viaje.');
+  $('panel').innerHTML='<div class="menu"><input id="nm" maxlength="12" placeholder="Tu nombre" aria-label="Nombre de jugador" value="'+esc(D.name||'')+'"><button onclick="setName()">Listo ▶</button></div>';
+  $('nm').focus();
+}
+function setName(){
+  const v=$('nm').value.replace(/[^\p{L}\p{N} _-]/gu,'').trim().slice(0,12);
+  if(!v){fairy('Necesito un nombre para llamarte. Escríbelo abajo.');return}
+  D.name=v;Store.save(D);say('Nice to meet you, '+v+'!',1.4,1);nameCb();
+}
+function start(i=0){mi=i;hp=3;pts=0;fails=[];startMon()}
+function startMon(){
+  const m=M[mi];pi=0;tot=mhp=m.ph.length;hp=3;
+  draw('mon',m.s,m.p,m.sc);scene(m.L);$('mn').textContent=m.L.name+' · '+m.n;ui();
+  fairy((mi==0||M[mi-1].lv!=m.lv?'<b>Nivel '+(m.lv+1)+': '+m.L.name+'</b><br>':'')+'¡Cuidado, '+nm()+'! Aparece <b>'+m.n+'</b>. Repite conmigo cada frase.');
+  $('panel').innerHTML='';setTimeout(learn,2000);
+}
+function learn(){
+  cur=M[mi].ph[pi];att=0;
+  fairy('Di en voz alta: <b>'+cur.es+'</b>');
+  $('panel').innerHTML='<div class="ph">'+cur.en+'</div><div class="es">'+cur.es+'</div>'
+   +'<button onclick="say(cur.en,1.4,1)">🔊 Oír</button><button onclick="say(cur.en,1.4,.5)">🐢 Lento</button><button id="mic" onclick="listen()">🎤 Hablar</button>'
+   +'<div class="typ"><input id="ty" placeholder="o escríbela aquí" aria-label="Escribir la frase"><button onclick="typed()">OK</button></div>';
+  say(cur.en,1.4,1);
+}
+function listen(){
+  if(!SR){fairy('Tu navegador no reconoce voz. Escribe la frase abajo.');return}
+  const r=new SR();r.lang='en-US';r.maxAlternatives=3;r.interimResults=false;
+  const b=$('mic');b.disabled=true;b.textContent='🎤 Escuchando…';
+  let got=false;
+  r.onresult=e=>{got=true;
+    const best=[...e.results[0]].map(a=>({a:a.transcript,...score(cur.en,a.transcript)})).sort((x,y)=>x.miss.length-y.miss.length)[0];
+    judge(best.a,best)};
+  r.onerror=e=>{got=true;fairy(e.error=='not-allowed'?'No tengo permiso para usar el micrófono. Actívalo en el navegador (necesita https o localhost).':'No te escuché bien. Intenta otra vez o escribe la frase.')};
+  r.onend=()=>{if(!got)fairy('No te escuché. Acércate al micrófono e intenta otra vez.');b.disabled=false;b.textContent='🎤 Hablar'};
+  r.start();
+}
+function typed(){const v=$('ty').value.trim();if(v)judge(v,score(cur.en,v))}
+function judge(h,r){
+  att++;
+  if(r.ok){const g=att==1?10:att==2?5:2;add(g);stat(true);if(att>1)fails.push(cur.en);good(g,h)}
+  else{
+    stat(false);fairy('Escuché: «'+esc(h)+'». Me faltó: <b>'+r.miss.join(', ')+'</b>.<br>'+cur.t);
+    if(att>=2)say(cur.en,1.4,.5);
+    if(att>=3&&!$('skip'))$('panel').insertAdjacentHTML('beforeend','<br><button id="skip" onclick="skip()">Saltar (-1 ❤️)</button>');
+  }
+}
+function good(g,h){
+  mhp--;ui();
+  $('mon').classList.add('hit');setTimeout(()=>$('mon').classList.remove('hit'),400);
+  fairy('¡Perfecto, '+nm()+'! Escuché: «'+esc(h)+'». <b>+'+g+' puntos</b>'+(att>1?' (con ayuda)':''));
+  $('panel').innerHTML='';setTimeout(()=>mhp?defense():win(),1500);
+}
+function skip(){
+  hp--;fails.push(cur.en);mhp--;ui();
+  if(hp<=0)return over();
+  fairy('Lancé el hechizo por ti. Vuelve a practicar esa frase más tarde.');
+  $('panel').innerHTML='';setTimeout(()=>mhp?defense():win(),1500);
+}
+function defense(){
+  const m=M[mi],o=m.ph.filter(p=>p!==cur);Q=o[Math.random()*o.length|0];
+  const w=M.flatMap(x=>x.ph).filter(p=>p.es!==Q.es).sort(()=>Math.random()-.5).slice(0,2);
+  const opts=[Q,...w].sort(()=>Math.random()-.5);
+  fairy('¡'+m.n+' ataca! Escucha y elige qué dijo.');
+  $('panel').innerHTML='<button onclick="say(Q.en,M[mi].pi,M[mi].r,M[mi].v)">🔊 Oír otra vez</button><button onclick="say(Q.en,M[mi].pi,.5,M[mi].v)">🐢 Lento</button><br>'
+   +opts.map(p=>'<button onclick="ans('+(p===Q)+')">'+p.es+'</button>').join('');
+  say(Q.en,m.pi,m.r,m.v);
+}
+function ans(ok){
+  if(ok){add(3);ui();fairy('¡Esquivaste! Dijo: <b>'+Q.en+'</b> ('+Q.es+'). +3 puntos')}
+  else{hp--;ui();$('stage').classList.add('shake');setTimeout(()=>$('stage').classList.remove('shake'),400);
+    fairy('¡Ay! Dijo: <b>'+Q.en+'</b> ('+Q.es+'). Pierdes un ❤️');
+    if(hp<=0)return setTimeout(over,1600)}
+  $('panel').innerHTML='<button onclick="nextPh()">Continuar ▶</button>';
+}
+function nextPh(){pi++;learn()}
+function win(){
+  const m=M[mi];add(10);if(!D.beaten.includes(m.n))D.beaten.push(m.n);Store.save(D);sendScore();mi++;ui();
+  if(mi>=M.length)return endGame();
+  fairy('¡Derrotaste a '+m.n+', '+nm()+'! <b>+10 puntos</b>. Siguiente: '+M[mi].n+'.');
+  $('panel').innerHTML='<button onclick="startMon()">Siguiente ▶</button>';
+}
+function endGame(){
+  fin();const u=[...new Set(fails)];
+  fairy('¡Venciste a todos, '+nm()+'! Total: <b>⭐ '+pts+'</b>.<br>'+(u.length?'Para repasar: '+u.join(' · '):'¡Sin errores que repasar!'));
+  $('panel').innerHTML='<button onclick="start()">↻ Jugar otra vez</button><button onclick="showRanking()">🏆 Ranking</button><button onclick="intro()">Menú</button>';
+}
+function over(){
+  fin();fairy('Ánimo, '+nm()+'. Te quedaste sin ❤️. Practica un poco más y vuelve a intentarlo. Puntos: <b>'+pts+'</b>.');
+  $('panel').innerHTML='<button onclick="start(mi)">↻ Reintentar</button><button onclick="intro()">Menú</button>';
+}
+$('ty')&&0;
+document.addEventListener('keydown',e=>{if(e.key!='Enter')return;const id=document.activeElement.id;if(id=='ty')typed();if(id=='nm')setName()});
+function enter(){$('splash').remove();$('g').hidden=false;intro()}
+draw('sp',FA,PAL.fairy,12);$('splash').focus();
+</script>
+</body>
+</html>

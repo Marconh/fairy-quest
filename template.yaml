@@ -1,0 +1,60 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Fairy Quest - ranking global (API Gateway + Lambda + DynamoDB)
+
+Resources:
+  Scores:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: id
+          KeyType: HASH
+
+  Api:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 20
+        ThrottlingRateLimit: 10
+      CorsConfiguration:
+        AllowOrigins: ['*']
+        AllowMethods: [GET, POST, OPTIONS]
+        AllowHeaders: [content-type]
+
+  RankingFn:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: backend/
+      Handler: lambda_function.handler
+      Runtime: python3.12
+      Timeout: 10
+      MemorySize: 128
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref Scores
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref Scores
+        - Statement:
+            - Effect: Allow
+              Action: polly:SynthesizeSpeech
+              Resource: '*'
+      Events:
+        GetRanking:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Method: GET, Path: /ranking}
+        PostScore:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Method: POST, Path: /score}
+        Speak:
+          Type: HttpApi
+          Properties: {ApiId: !Ref Api, Method: POST, Path: /speak}
+
+Outputs:
+  ApiUrl:
+    Description: Pega esta URL en API_URL dentro de index.html
+    Value: !Sub https://${Api}.execute-api.${AWS::Region}.amazonaws.com
