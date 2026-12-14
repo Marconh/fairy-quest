@@ -31,7 +31,7 @@ flowchart LR
 
 | Servicio de AWS | Para qué se usa |
 |---|---|
-| **AWS Amplify Hosting** | Publica el juego (sitio estático) con HTTPS, necesario para el micrófono |
+| **AWS Amplify Hosting** | Publica el juego (sitio estático) mediante despliegue manual con `.zip`, con HTTPS (necesario para el micrófono) y una dirección pública |
 | **Amazon API Gateway** (HTTP API) | Expone `POST /score` y `GET /ranking` |
 | **AWS Lambda** | Valida y guarda puntajes; devuelve el top 10 |
 | **Amazon DynamoDB** | Guarda el mejor puntaje de cada jugador (pago por uso) |
@@ -66,7 +66,15 @@ Copia el valor de `ApiUrl`.
 
 ### Conectar el juego y publicarlo
 1. En `index.html`, pegar la URL en `const API_URL='https://xxxx.execute-api.REGION.amazonaws.com';` (sin `/` final).
-2. Publicar `index.html` en **AWS Amplify Hosting** (despliegue manual: subir un `.zip` con el archivo) o desde un repositorio de GitHub.
+2. Publicar `index.html` en **AWS Amplify Hosting** (ver la siguiente sección).
+
+### Publicar el juego en AWS Amplify Hosting
+El frontend es un sitio estático (un solo archivo), así que se publica con un despliegue manual, sin Git ni compilación:
+1. Comprime **solo `index.html`** en un `.zip`, con el archivo suelto en la raíz (sin carpeta dentro).
+2. En la consola de **AWS Amplify**, crea una app nueva subiendo un `.zip` (*Deploy with .zip*).
+3. Marca la opción **«My file contains built assets»** (el archivo ya está listo; no necesita compilarse) y no agregues base de datos ni autenticación.
+4. Despliega. Al terminar, Amplify entrega una dirección pública con HTTPS (`https://...amplifyapp.com`): esa es la demo en línea.
+5. Para actualizar el juego, crea un nuevo despliegue con un `.zip` nuevo.
 
 ### Probar la API
 ```bash
